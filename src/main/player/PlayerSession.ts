@@ -29,6 +29,8 @@ import { createOverlayWindowOptions, createVideoWindowOptions } from '../windowO
 const POSITION_UPDATE_MS = 250
 const QUIT_TIMEOUT_MS = 2000
 /** Za jak dlouho po spuštění souboru se kontroluje, jestli se přehrávání rozběhlo. */
+/** Jak dlouho se čeká na IPC rouru mpv; při pomalém startu (zvukové zařízení, síť, antivir) trvá déle než pár sekund. */
+const IPC_TIMEOUT_MS = 20_000
 const STALL_CHECK_MS = 5000
 
 const OBSERVED_PROPERTIES = [
@@ -167,6 +169,8 @@ export class PlayerSession {
   private firstPosition: number | null = null
   private advanced = false
   private pcmFallback = false
+  /** Passthrough je dočasně vypnutý, protože aktuální stopa je mono/stereo (viz `syncStereoPassthrough`). */
+  private stereoPcm = false
   /** Proč přehrávač čeká: otevírá soubor, přetáčí, čeká na data, nebo to řekl volající. */
   private readonly waiting = {
     opening: true,
@@ -243,7 +247,7 @@ export class PlayerSession {
 
     let client: MpvClient
     try {
-      client = await Promise.race([connectToMpv(ipcPath), exitedEarly])
+      client = await Promise.race([connectToMpv(ipcPath, IPC_TIMEOUT_MS), exitedEarly])
     } catch (error) {
       mpv.kill()
       videoWindow.destroy()
@@ -409,7 +413,7 @@ export class PlayerSession {
     this.stallTimer = null
     if (this.finished || this.advanced || this.pcmFallback || this.state.paused) return
     if (this.options.audio.passthroughCodecs.length === 0 || this.audio.outputFormat) return
-    if (this.state.audioTracks.length === 0) return
+    if (this.state.audioTracks.length === 0 || this.stereoPcm) return
     this.pcmFallback = true
     void this.client
       .setProperty('audio-spdif', '')
@@ -419,6 +423,25 @@ export class PlayerSession {
       notice:
         'Zvukové zařízení neumí passthrough – zvuk teď dekóduje počítač (PCM). Natrvalo to změníš v Nastavení → Zvuk.'
     })
+  }
+
+  /**
+   * Při bitstreamu hlasitost nefunguje (ani v mpv, ani ve Windows – zvuk jde nedekódovaný
+   * do receiveru). U mono/stereo stopy navíc passthrough nic nepřináší, proto se pro ni
+   * zapne dekódování v počítači (PCM) a u vícekanálové stopy se passthrough vrátí.
+   */
+  private syncStereoPassthrough(): void {
+    const codecs = this.options.audio.passthroughCodecs
+    const channels = this.audio.channelCount
+    if (codecs.length === 0 || this.pcmFallback || typeof channels !== 'number' || channels < 1)
+      return
+    const wantPcm = channels <= 2
+    if (wantPcm === this.stereoPcm) return
+    this.stereoPcm = wantPcm
+    void this.client
+      .setProperty('audio-spdif', wantPcm ? '' : codecs.join(','))
+      .then(() => this.client.command('ao-reload'))
+      .catch(() => undefined)
   }
 
   /** Požádá mpv o ukončení; když nezareaguje, ukončí ho natvrdo. */
@@ -544,6 +567,7 @@ export class PlayerSession {
         return this.update({ audio: describeAudioOutput(this.audio) })
       case 'audio-params':
         this.audio.channelCount = field(value, 'channel-count')
+        this.syncStereoPassthrough()
         return this.update({ audio: describeAudioOutput(this.audio) })
       case 'audio-out-params':
         this.audio.outputFormat = field(value, 'format')

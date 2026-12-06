@@ -1,5 +1,11 @@
 # Změny
 
+## 1.6.3 – 2026-12-06
+
+- U mono a stereo zvuku (např. AC3 2.0) se už neposílá bitstream do TV, ale dekóduje se v počítači, takže jde měnit hlasitost v Kinotéce i ve Windows. U 5.1 a víc zůstává passthrough.
+- Přehrávání filmů a seriálů se už nehlásí chybou „connect ENOENT“, když se mpv spouští pomaleji – čeká se až 20 s místo 5 s.
+- Když se přehrávač spouští, je vidět oznámení „Spouštím přehrávač…“; při delším čekání (nad 4 s) se to řekne výslovně.
+
 ## 1.6.2 – 2026-11-17
 
 - V levém menu pod Deníkem je malým písmem verze Kinotéky (na úzkém okně jen číslo).

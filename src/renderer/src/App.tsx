@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { AppProvider, useApp } from './app/AppContext'
 import { useEscapeLeavesFullscreen } from './app/fullscreen'
@@ -27,10 +27,26 @@ export default function App(): React.JSX.Element {
   )
 }
 
+/** Spouštění přehrávače – po pár vteřinách upozorní, že čekání je normální, ale delší. */
+function StartingNotice(): React.JSX.Element {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(timer)
+  }, [])
+  return (
+    <p className="notice floating" role="status">
+      {slow
+        ? 'Přehrávač se spouští déle než obvykle, čekám na něj… (až 20 s)'
+        : 'Spouštím přehrávač…'}
+    </p>
+  )
+}
+
 function Shell(): React.JSX.Element {
   const location = useLocation()
   const navigate = useNavigate()
-  const { error, setError, detailsFileId, showDetails } = useApp()
+  const { error, setError, starting, detailsFileId, showDetails } = useApp()
   const kidsArea = location.pathname === '/deti' || location.pathname.startsWith('/deti/')
   useEscapeLeavesFullscreen()
 
@@ -87,6 +103,7 @@ function Shell(): React.JSX.Element {
         <FileDetailsDialog fileId={detailsFileId} onClose={() => showDetails(null)} />
       )}
       <UpdateBanner />
+      {starting && !error && <StartingNotice />}
       {error && (
         <p className="notice is-error floating" onClick={() => setError(null)}>
           {error}
