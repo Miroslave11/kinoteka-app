@@ -20,6 +20,8 @@ interface AppState {
   /** Detail souboru otevřený v panelu Vlastnosti. */
   detailsFileId: number | null
   showDetails: (fileId: number | null) => void
+  /** Přehrávač se právě spouští (do otevření okna s videem). */
+  starting: boolean
   error: string | null
   setError: (message: string | null) => void
 }
@@ -35,6 +37,7 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
     loading: true
   })
   const [error, setError] = useState<string | null>(null)
+  const [starting, setStarting] = useState(false)
   const [detailsFileId, showDetails] = useState<number | null>(null)
 
   const reload = useCallback(async () => {
@@ -76,7 +79,10 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
         }
       }
       setResume(null)
-      const result = await player.playFile({ fileId, from: from ?? 'beginning' })
+      setStarting(true)
+      const result = await player
+        .playFile({ fileId, from: from ?? 'beginning' })
+        .finally(() => setStarting(false))
       if (!result.ok && result.reason === 'error') setError(result.message)
     },
     [player, titles]
@@ -89,10 +95,11 @@ export function AppProvider({ children }: { children: React.ReactNode }): React.
       play,
       detailsFileId,
       showDetails,
+      starting,
       error,
       setError
     }),
-    [data, titles, play, detailsFileId, error]
+    [data, titles, play, detailsFileId, starting, error]
   )
 
   return (
